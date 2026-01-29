@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Die Mecker-Box 🤬</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      @keyframes wackel {
+        0% {
+          transform: rotate(0deg);
+        }
+        25% {
+          transform: rotate(2deg);
+        }
+        75% {
+          transform: rotate(-2deg);
+        }
+        100% {
+          transform: rotate(0deg);
+        }
+      }
+      .wackeln:hover {
+        animation: wackel 0.3s infinite;
+      }
+      /* Scrollbar hübsch machen */
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #18181b;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #3f3f46;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #52525b;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-zinc-950 text-zinc-100 min-h-screen p-4 font-sans flex flex-col items-center"
+  >
+    <div class="max-w-2xl w-full space-y-8 mt-10">
+      <div class="text-center">
+        <h1
+          class="text-5xl font-black text-red-600 tracking-tighter mb-2 drop-shadow-lg"
+        >
+          MECKER-BOX
+        </h1>
+        <p class="text-zinc-400">
+          Deine Beschwerde landet direkt im Müll (Spaß, in der Datenbank).
+        </p>
+      </div>
+
+      <div
+        class="bg-zinc-900 p-8 rounded-2xl shadow-2xl border border-zinc-800"
+      >
+        <div id="formular" class="space-y-5">
+          <div>
+            <label class="block text-xs font-bold uppercase text-zinc-500 mb-1"
+              >Grund zur Panik</label
+            >
+            <input
+              id="titel"
+              type="text"
+              placeholder="z.B. Kein Bier mehr im Kühlschrank"
+              class="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-red-600 focus:border-transparent outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-zinc-500 mb-1"
+              >Details</label
+            >
+            <textarea
+              id="beschreibung"
+              rows="2"
+              placeholder="Erklärung..."
+              class="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-red-600 focus:border-transparent outline-none transition"
+            ></textarea>
+          </div>
+
+          <div class="flex items-center space-x-4">
+            <div class="flex-grow">
+              <label
+                class="block text-xs font-bold uppercase text-zinc-500 mb-1"
+                >Wut-Level</label
+              >
+              <input
+                id="schmerzlevel"
+                type="range"
+                min="1"
+                max="10"
+                value="5"
+                class="w-full accent-red-600 h-2 bg-zinc-700 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+            <div
+              class="text-center w-12 font-bold text-red-500 text-xl"
+              id="level-display"
+            >
+              5
+            </div>
+          </div>
+
+          <button
+            onclick="senden()"
+            id="btn"
+            class="wackeln w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-xl shadow-lg transform transition active:scale-95"
+          >
+            🔥 ABSCHICKEN
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-12">
+        <h2
+          class="text-2xl font-bold text-zinc-300 mb-4 border-b border-zinc-800 pb-2"
+        >
+          Aktuelle Dramen
+        </h2>
+        <div id="ticket-liste" class="space-y-4">
+          <p class="text-center text-zinc-600 py-10">Lade Gejammer...</p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import PocketBase from "https://cdn.jsdelivr.net/npm/pocketbase@0.21.1/+esm";
+
+      // 🟢 WICHTIG: HIER DEINE ECHTE POCKETBASE URL REIN!
+      // Da wir auf einer anderen Domain sind, geht "window.location" nicht mehr.
+      const pb = new PocketBase("https://pb.paul-kamp.de");
+
+      // Wut-Level Anzeige aktualisieren
+      document.getElementById("schmerzlevel").addEventListener("input", (e) => {
+        document.getElementById("level-display").innerText = e.target.value;
+      });
+
+      // 1. Tickets laden und anzeigen
+      async function loadTickets() {
+        const listContainer = document.getElementById("ticket-liste");
+        try {
+          // Hole die neusten 20 Tickets, sortiert nach Datum (neu oben)
+          const records = await pb.collection("tickets").getList(1, 20, {
+            sort: "-created",
+          });
+
+          if (records.items.length === 0) {
+            listContainer.innerHTML =
+              '<p class="text-center text-zinc-600">Noch keine Beschwerden. Alles ist perfekt? 🤔</p>';
+            return;
+          }
+
+          listContainer.innerHTML = records.items
+            .map(
+              (ticket) => `
+                    <div class="bg-zinc-900 p-5 rounded-xl border border-zinc-800 flex justify-between items-start hover:border-zinc-700 transition">
+                        <div>
+                            <h3 class="font-bold text-red-400 text-lg">${escapeHtml(ticket.titel)}</h3>
+                            <p class="text-zinc-400 text-sm mt-1">${escapeHtml(ticket.beschreibung || "Keine Details")}</p>
+                            <p class="text-xs text-zinc-600 mt-3 font-mono">📅 ${new Date(ticket.created).toLocaleString()}</p>
+                        </div>
+                        <div class="flex flex-col items-center justify-center bg-zinc-950 p-2 rounded-lg border border-zinc-800 min-w-[50px]">
+                            <span class="text-xs text-zinc-500 uppercase">Wut</span>
+                            <span class="text-xl font-black ${getColor(ticket.schmerzlevel)}">${ticket.schmerzlevel}</span>
+                        </div>
+                    </div>
+                `,
+            )
+            .join("");
+        } catch (err) {
+          console.error(err);
+          listContainer.innerHTML =
+            '<p class="text-red-500 text-center">Fehler beim Laden. Backend kaputt?</p>';
+        }
+      }
+
+      // Hilfsfunktion: Farben für Wut-Level
+      function getColor(level) {
+        if (level >= 8) return "text-red-600";
+        if (level >= 5) return "text-orange-500";
+        return "text-green-500";
+      }
+
+      // Hilfsfunktion: Sicherheit (XSS verhindern)
+      function escapeHtml(text) {
+        if (!text) return "";
+        return text
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      }
+
+      // 2. Ticket senden
+      window.senden = async function () {
+        const titel = document.getElementById("titel").value;
+        const beschreibung = document.getElementById("beschreibung").value;
+        const schmerzlevel = document.getElementById("schmerzlevel").value;
+        const btn = document.getElementById("btn");
+
+        if (!titel) {
+          alert("Grund angeben!");
+          return;
+        }
+
+        btn.disabled = true;
+        btn.innerText = "Sende...";
+
+        try {
+          await pb
+            .collection("tickets")
+            .create({ titel, beschreibung, schmerzlevel });
+
+          // Formular resetten
+          document.getElementById("titel").value = "";
+          document.getElementById("beschreibung").value = "";
+          document.getElementById("schmerzlevel").value = "5";
+          document.getElementById("level-display").innerText = "5";
+
+          // Liste neu laden
+          await loadTickets();
+
+          btn.innerText = "✅ Gesendet!";
+          setTimeout(() => {
+            btn.disabled = false;
+            btn.innerText = "🔥 ABSCHICKEN";
+          }, 1500);
+        } catch (err) {
+          alert("Fehler: " + err.message);
+          btn.disabled = false;
+          btn.innerText = "🔥 ABSCHICKEN";
+        }
+      };
+
+      // Beim Start laden
+      loadTickets();
+
+      // Optional: Automatisch aktualisieren, wenn jemand anderes was postet (Realtime)
+      pb.collection("tickets").subscribe("*", function (e) {
+        loadTickets();
+      });
+    </script>
+  </body>
+</html>
